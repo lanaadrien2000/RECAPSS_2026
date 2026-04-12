@@ -660,10 +660,10 @@ ax.set_yticks(y_pos)
 ax.set_yticklabels(smm_item_labels)
 ax.set_xlabel('Mean Score (0–4, after reverse scoring)')
 ax.set_title('SMM-G Item Means')
-ax.set_xlim(0, 4.5)
+ax.set_xlim(0, 4)
 ax.axvline(x=2, color='0.6', linestyle=':', linewidth=0.8)
 ax.legend([bars[0], bars[1]], ['Reverse-scored (debilitating)', 'Enhancing'],
-          loc='lower right', fontsize=9, framealpha=0.9)
+          loc='upper right', fontsize=9, framealpha=0.9)
 ax.invert_yaxis()
 plt.tight_layout()
 plt.savefig('fig4_smm_item_means.png')
@@ -1217,3 +1217,459 @@ with open('analysis_briefing.txt', 'w') as f:
 print("\nBriefing saved to: analysis_briefing.txt")
 
 print("\n=== Analysis complete. ===")
+
+# =============================================================================
+# CELL 14: APPENDIX TABLES — Publication-ready tables for pasting into paper
+# =============================================================================
+# Generates a single .xlsx workbook with one sheet per appendix table.
+# Each table covers one section of the analysis briefing (Sections 2–9).
+ 
+from openpyxl import Workbook
+from openpyxl.styles import Font, Alignment, Border, Side, PatternFill
+from openpyxl.utils import get_column_letter
+ 
+wb = Workbook()
+ 
+# Styling helpers
+HEADER_FONT = Font(bold=True, size=10, name='Calibri')
+BODY_FONT = Font(size=10, name='Calibri')
+ITALIC_FONT = Font(size=10, name='Calibri', italic=True)
+NOTE_FONT = Font(size=9, name='Calibri', italic=True)
+THIN_BORDER = Border(
+    bottom=Side(style='thin')
+)
+CENTER = Alignment(horizontal='center', vertical='center')
+LEFT = Alignment(horizontal='left', vertical='center')
+ 
+def style_header_row(ws, row, ncols):
+    for col in range(1, ncols + 1):
+        cell = ws.cell(row=row, column=col)
+        cell.font = HEADER_FONT
+        cell.alignment = CENTER
+        cell.border = THIN_BORDER
+ 
+def style_body(ws, start_row, end_row, ncols):
+    for row in range(start_row, end_row + 1):
+        for col in range(1, ncols + 1):
+            cell = ws.cell(row=row, column=col)
+            cell.font = BODY_FONT
+            if col == 1:
+                cell.alignment = LEFT
+            else:
+                cell.alignment = CENTER
+ 
+def auto_width(ws, ncols, min_width=10):
+    for col in range(1, ncols + 1):
+        max_len = 0
+        for row in ws.iter_rows(min_col=col, max_col=col):
+            for cell in row:
+                if cell.value:
+                    max_len = max(max_len, len(str(cell.value)))
+        ws.column_dimensions[get_column_letter(col)].width = max(max_len + 3, min_width)
+ 
+# =========================================================
+# TABLE A1: Sample Characteristics (Section 2)
+# =========================================================
+ws = wb.active
+ws.title = 'A1 Sample'
+ 
+ws.append(['Table A1. Sample Characteristics'])
+ws.cell(row=1, column=1).font = Font(bold=True, size=11, name='Calibri')
+ws.append([])
+ 
+# Age
+age_data = valid_df['age'].dropna()
+ws.append(['Variable', 'N', 'M', 'SD', 'Min', 'Max'])
+style_header_row(ws, ws.max_row, 6)
+ws.append(['Age (years)', len(age_data), f'{age_data.mean():.1f}',
+           f'{age_data.std():.1f}', f'{age_data.min():.0f}', f'{age_data.max():.0f}'])
+ws.append([])
+ 
+# Categorical demographics
+cat_demos = [
+    ('Gender', 'gender'),
+    ('Competitive Level', 'level'),
+    ('Years Competing', 'years_competing'),
+    ('Matches (Last 6 mo.)', 'matches_6mo'),
+]
+for demo_label, demo_var in cat_demos:
+    ws.append([demo_label, 'n', '%'])
+    style_header_row(ws, ws.max_row, 3)
+    for val, count in valid_df[demo_var].value_counts().items():
+        pct = count / len(valid_df) * 100
+        ws.append([f'  {val}', count, f'{pct:.1f}'])
+    ws.append([])
+ 
+ws.append([f'Note. N = {len(valid_df)}. Screening excluded {n_before - len(valid_df)} '
+           f'of {n_before} raw responses.'])
+ws.cell(row=ws.max_row, column=1).font = NOTE_FONT
+auto_width(ws, 6)
+ 
+# =========================================================
+# TABLE A2: Scale Reliability (Section 3)
+# =========================================================
+ws = wb.create_sheet('A2 Reliability')
+ 
+ws.append(['Table A2. SMM-G Internal Consistency and Item-Total Correlations'])
+ws.cell(row=1, column=1).font = Font(bold=True, size=11, name='Calibri')
+ws.append([])
+ws.append([f"Cronbach's α = {alpha_result[0]:.3f}  "
+           f"(95% CI [{alpha_result[1][0]:.3f}, {alpha_result[1][1]:.3f}]), "
+           f"N = {len(smm_data)}, k = {len(smm_cols)}"])
+ws.append([])
+ 
+ws.append(['Item', 'M', 'SD', 'r_it', 'Scoring'])
+style_header_row(ws, ws.max_row, 5)
+ 
+smm_full_labels = [
+    'The effects of stress are negative and should be avoided',
+    'Experiencing stress facilitates my learning and growth',
+    'Experiencing stress depletes my health and vitality',
+    'Experiencing stress enhances my performance and productivity',
+    'Experiencing stress inhibits my learning and growth',
+    'Experiencing stress improves my health and vitality',
+    'Experiencing stress debilitates my performance and productivity',
+    'The effects of stress are positive and should be utilized',
+]
+ 
+for c, full_label in zip(smm_cols, smm_full_labels):
+    other = [x for x in smm_cols if x != c]
+    total_other = smm_data[other].mean(axis=1)
+    r_it = smm_data[c].corr(total_other)
+    scoring = 'R' if c in reverse_items else 'E'
+    ws.append([full_label,
+               f'{df[c].mean():.2f}', f'{df[c].std():.2f}',
+               f'{r_it:.3f}', scoring])
+ 
+ws.append([])
+ws.append(['Note. R = reverse-scored (debilitating); E = enhancing. '
+           'All items scored 0–4 after reverse scoring. r_it = corrected item-total correlation.'])
+ws.cell(row=ws.max_row, column=1).font = NOTE_FONT
+auto_width(ws, 5)
+ 
+# =========================================================
+# TABLE A3: Descriptive Statistics (Section 4)
+# =========================================================
+ws = wb.create_sheet('A3 Descriptives')
+ 
+ws.append(['Table A3. Descriptive Statistics for Study Variables'])
+ws.cell(row=1, column=1).font = Font(bold=True, size=11, name='Calibri')
+ws.append([])
+ 
+ws.append(['Variable', 'N', 'M', 'SD', 'Min', 'Max', 'Skewness', 'Kurtosis'])
+style_header_row(ws, ws.max_row, 8)
+ 
+for _, row in desc_df.iterrows():
+    ws.append([row['Variable'], int(row['N']),
+               f"{row['M']:.2f}", f"{row['SD']:.2f}",
+               f"{row['Min']:.2f}", f"{row['Max']:.2f}",
+               f"{row['Skew']:.2f}", f"{row['Kurt']:.2f}"])
+ 
+ws.append([])
+ws.append(['Note. SMM-G scored 0–4 (higher = more stress-is-enhancing). '
+           'Appraisal items scored 1–5 (SAM scale). '
+           'Appraisal values are means across three scenarios.'])
+ws.cell(row=ws.max_row, column=1).font = NOTE_FONT
+auto_width(ws, 8)
+ 
+# =========================================================
+# TABLE A4: Intercorrelation Matrix (Section 5)
+# =========================================================
+ws = wb.create_sheet('A4 Correlations')
+ 
+ws.append(['Table A4. Intercorrelation Matrix'])
+ws.cell(row=1, column=1).font = Font(bold=True, size=11, name='Calibri')
+ws.append([])
+ 
+# Header row: blank + numbered labels
+ws.append(['Variable'] + [f'{i+1}' for i in range(len(corr_labels))])
+style_header_row(ws, ws.max_row, len(corr_labels) + 1)
+ 
+corr_sig_data = df[corr_vars].dropna()
+ 
+for i, (var_i, lab_i) in enumerate(zip(corr_vars, corr_labels)):
+    row_data = [f'{i+1}. {lab_i}']
+    for j, var_j in enumerate(corr_vars):
+        if j > i:
+            row_data.append('')
+        elif i == j:
+            row_data.append('—')
+        else:
+            r, p = stats.pearsonr(corr_sig_data[var_i], corr_sig_data[var_j])
+            sig = '**' if p < .01 else '*' if p < .05 else ''
+            row_data.append(f'{r:.3f}{sig}')
+    ws.append(row_data)
+ 
+ws.append([])
+ws.append([f'Note. N = {len(corr_sig_data)}. * p < .05, ** p < .01.'])
+ws.cell(row=ws.max_row, column=1).font = NOTE_FONT
+auto_width(ws, len(corr_labels) + 1)
+ 
+# =========================================================
+# TABLE A5: Bivariate Correlations — H1–H4 (Section 6)
+# =========================================================
+ws = wb.create_sheet('A5 Bivariate H1-H4')
+ 
+ws.append(['Table A5. Bivariate Correlations Between SMM-G and Appraisal Outcomes'])
+ws.cell(row=1, column=1).font = Font(bold=True, size=11, name='Calibri')
+ws.append([])
+ 
+ws.append(['Hypothesis', 'DV', 'r', 'p', 'df', 'Direction'])
+style_header_row(ws, ws.max_row, 6)
+ 
+for label, var in h_dvs.items():
+    valid = df[['smm_total', var]].dropna()
+    r, p = stats.pearsonr(valid['smm_total'], valid[var])
+    n = len(valid)
+    hyp = label[:2]
+    dv_name = label[3:]
+    predicted = (('H1' in label and r > 0) or ('H2' in label and r < 0) or
+                 ('H3' in label and r > 0) or ('H4' in label and r < 0))
+    direction = 'As predicted' if predicted else 'Opposite'
+    sig = '**' if p < .01 else '*' if p < .05 else ''
+    ws.append([hyp, dv_name, f'{r:.3f}{sig}', f'{p:.4f}', n - 2, direction])
+ 
+ws.append([])
+ws.append(['Note. * p < .05, ** p < .01. df = N − 2.'])
+ws.cell(row=ws.max_row, column=1).font = NOTE_FONT
+auto_width(ws, 6)
+ 
+# =========================================================
+# TABLE A6: Hierarchical Regression Results (Section 7)
+# =========================================================
+ws = wb.create_sheet('A6 Regression')
+ 
+ws.append(['Table A6. Hierarchical Regression: SMM-G Predicting Appraisal Outcomes'])
+ws.cell(row=1, column=1).font = Font(bold=True, size=11, name='Calibri')
+ws.append([])
+ 
+covariates = ['gender_coded', 'level_coded', 'years_coded', 'matches_coded']
+predictor_var = 'smm_total'
+cov_labels = {'gender_coded': 'Gender', 'level_coded': 'Competitive level',
+              'years_coded': 'Years competing', 'matches_coded': 'Match frequency',
+              'smm_total': 'SMM-G'}
+ 
+for dv_var, dv_label, hyp in reg_dvs:
+    analytic = df[[dv_var] + covariates + [predictor_var]].dropna()
+    y = analytic[dv_var]
+    n = len(analytic)
+ 
+    X1 = sm.add_constant(analytic[covariates])
+    m1 = sm.OLS(y, X1).fit()
+    X2 = sm.add_constant(analytic[covariates + [predictor_var]])
+    m2 = sm.OLS(y, X2).fit()
+ 
+    r2_1 = m1.rsquared
+    r2_2 = m2.rsquared
+    dR2 = r2_2 - r2_1
+    f_chg = (dR2 / 1) / ((1 - r2_2) / m2.df_resid)
+    p_chg = 1 - stats.f.cdf(f_chg, 1, m2.df_resid)
+ 
+    ws.append([f'{hyp}: {dv_label} (N = {n})'])
+    ws.cell(row=ws.max_row, column=1).font = Font(bold=True, size=10, name='Calibri')
+ 
+    ws.append(['Predictor', 'β', 'b', 'SE', 't', 'p', '95% CI'])
+    style_header_row(ws, ws.max_row, 7)
+ 
+    # Block 1 summary
+    ws.append([f'Block 1: R² = {r2_1:.3f}, F({m1.df_model:.0f}, {m1.df_resid:.0f}) = '
+               f'{m1.fvalue:.3f}, p = {m1.f_pvalue:.4f}'])
+    ws.cell(row=ws.max_row, column=1).font = ITALIC_FONT
+ 
+    for var in covariates:
+        b = m1.params[var]
+        se = m1.bse[var]
+        t_val = m1.tvalues[var]
+        p_val = m1.pvalues[var]
+        ci = m1.conf_int().loc[var]
+        beta = b * (analytic[var].std() / y.std())
+        sig = '**' if p_val < .01 else '*' if p_val < .05 else ''
+        ws.append([f'  {cov_labels[var]}', f'{beta:.3f}', f'{b:.3f}',
+                   f'{se:.3f}', f'{t_val:.3f}', f'{p_val:.4f}{sig}',
+                   f'[{ci[0]:.3f}, {ci[1]:.3f}]'])
+ 
+    # Block 2 summary
+    sig_chg = '**' if p_chg < .01 else '*' if p_chg < .05 else ''
+    ws.append([f'Block 2: R² = {r2_2:.3f}, ΔR² = {dR2:.3f}{sig_chg}, '
+               f'F-change(1, {m2.df_resid:.0f}) = {f_chg:.3f}, p = {p_chg:.4f}'])
+    ws.cell(row=ws.max_row, column=1).font = ITALIC_FONT
+ 
+    for var in covariates + [predictor_var]:
+        b = m2.params[var]
+        se = m2.bse[var]
+        t_val = m2.tvalues[var]
+        p_val = m2.pvalues[var]
+        ci = m2.conf_int().loc[var]
+        beta = b * (analytic[var].std() / y.std())
+        sig = '**' if p_val < .01 else '*' if p_val < .05 else ''
+        ws.append([f'  {cov_labels[var]}', f'{beta:.3f}', f'{b:.3f}',
+                   f'{se:.3f}', f'{t_val:.3f}', f'{p_val:.4f}{sig}',
+                   f'[{ci[0]:.3f}, {ci[1]:.3f}]'])
+ 
+    ws.append([])
+ 
+# Summary sub-table
+ws.append(['Summary: SMM-G Incremental Contribution'])
+ws.cell(row=ws.max_row, column=1).font = Font(bold=True, size=10, name='Calibri')
+ws.append(['DV', 'N', 'R²(Block 1)', 'R²(Block 2)', 'ΔR²', 'β(SMM-G)', 'p(ΔR²)'])
+style_header_row(ws, ws.max_row, 7)
+for r in reg_results:
+    sig = '**' if r['p_change'] < .01 else '*' if r['p_change'] < .05 else ''
+    ws.append([r['dv'], r['n'], f"{r['r2_block1']:.3f}", f"{r['r2_block2']:.3f}",
+               f"{r['delta_r2']:.3f}{sig}", f"{r['smm_beta']:.3f}",
+               f"{r['p_change']:.4f}"])
+ 
+ws.append([])
+ws.append(['Note. * p < .05, ** p < .01. β = standardized coefficient. '
+           'Block 1 = gender, competitive level, years competing, match frequency. '
+           'Block 2 adds SMM-G.'])
+ws.cell(row=ws.max_row, column=1).font = NOTE_FONT
+auto_width(ws, 7)
+ 
+# =========================================================
+# TABLE A7: Repeated-Measures Results (Section 8)
+# =========================================================
+ws = wb.create_sheet('A7 Repeated-Measures')
+ 
+ws.append(['Table A7. Repeated-Measures Comparisons Across Scenarios (H5)'])
+ws.cell(row=1, column=1).font = Font(bold=True, size=11, name='Calibri')
+ws.append([])
+ 
+sc_names_full = {'A': 'A (Balanced)', 'B': 'B (Serving)', 'C': 'C (Returning)'}
+ 
+for dim, dim_label in [('threat', 'Threat Appraisal'), ('control_self', 'Controllable-by-Self')]:
+    ws.append([dim_label])
+    ws.cell(row=ws.max_row, column=1).font = Font(bold=True, size=10, name='Calibri')
+ 
+    # Descriptives per scenario
+    ws.append(['Scenario', 'M', 'SD', 'N'])
+    style_header_row(ws, ws.max_row, 4)
+ 
+    long_rows = []
+    for _, row in df.iterrows():
+        for sc in ['A', 'B', 'C']:
+            val = row[f'sam_{sc}_{dim}']
+            if pd.notna(val):
+                long_rows.append({'subject': row.name, 'scenario': sc, dim: val})
+    long_df = pd.DataFrame(long_rows)
+    complete = long_df.groupby('subject').filter(lambda x: len(x) == 3)
+    n_complete = complete['subject'].nunique()
+    pivot = complete.pivot(index='subject', columns='scenario', values=dim)
+ 
+    for sc in ['A', 'B', 'C']:
+        vals = complete[complete['scenario'] == sc][dim]
+        ws.append([sc_names_full[sc], f'{vals.mean():.2f}', f'{vals.std():.2f}', len(vals)])
+ 
+    ws.append([])
+ 
+    # Omnibus tests
+    ws.append(['Omnibus Test', 'Statistic', 'df', 'p'])
+    style_header_row(ws, ws.max_row, 4)
+ 
+    try:
+        aov = pg.rm_anova(data=complete, dv=dim, within='scenario', subject='subject')
+        p_col = 'p_unc' if 'p_unc' in aov.columns else 'p-unc'
+        eta_col = 'ng2' if 'ng2' in aov.columns else 'np2'
+        ws.append([f'RM-ANOVA (η²g = {aov[eta_col].values[0]:.3f})',
+                   f"F = {aov['F'].values[0]:.3f}",
+                   f"({aov['ddof1'].values[0]}, {aov['ddof2'].values[0]})",
+                   f"{aov[p_col].values[0]:.4f}"])
+    except:
+        pass
+ 
+    fr_stat, fr_p = stats.friedmanchisquare(pivot['A'], pivot['B'], pivot['C'])
+    ws.append([f'Friedman', f'χ² = {fr_stat:.3f}', '(2)', f'{fr_p:.4f}'])
+    ws.append([])
+ 
+    # Pairwise comparisons
+    ws.append(['Comparison', 'W', 'p', 'p_adj (Bonf.)', 'r'])
+    style_header_row(ws, ws.max_row, 5)
+ 
+    for s1, s2 in [('A', 'B'), ('A', 'C'), ('B', 'C')]:
+        w_stat, w_p = stats.wilcoxon(pivot[s1], pivot[s2])
+        w_p_adj = min(w_p * 3, 1.0)
+        z = stats.norm.ppf(w_p / 2)
+        r_eff = abs(z) / np.sqrt(n_complete)
+        sig = '**' if w_p_adj < .01 else '*' if w_p_adj < .05 else ''
+        ws.append([f'{sc_names_full[s1]} vs {sc_names_full[s2]}',
+                   f'{w_stat:.1f}', f'{w_p:.4f}',
+                   f'{w_p_adj:.4f}{sig}', f'{r_eff:.3f}'])
+ 
+    ws.append([])
+ 
+# Full appraisal profile
+ws.append(['Full Appraisal Profile by Scenario'])
+ws.cell(row=ws.max_row, column=1).font = Font(bold=True, size=10, name='Calibri')
+ws.append(['Dimension', 'Sc. A M (SD)', 'Sc. B M (SD)', 'Sc. C M (SD)'])
+style_header_row(ws, ws.max_row, 4)
+ 
+dim_display = {'challenge': 'Challenge', 'threat': 'Threat', 'importance': 'Importance',
+               'control_self': 'Control (self)', 'control_others': 'Control (others)',
+               'uncontrollable': 'Uncontrollable', 'stressfulness': 'Stressfulness'}
+for dim in sam_dims:
+    row_data = [dim_display.get(dim, dim)]
+    for sc in ['A', 'B', 'C']:
+        vals = df[f'sam_{sc}_{dim}'].dropna()
+        row_data.append(f'{vals.mean():.2f} ({vals.std():.2f})')
+    ws.append(row_data)
+ 
+ws.append([])
+ws.append([f'Note. N = {n_complete} (complete cases). '
+           'Pairwise tests are Wilcoxon signed-rank, Bonferroni-corrected (k = 3). '
+           '* p < .05, ** p < .01.'])
+ws.cell(row=ws.max_row, column=1).font = NOTE_FONT
+auto_width(ws, 5)
+ 
+# =========================================================
+# TABLE A8: Assumption Checks (Section 9)
+# =========================================================
+ws = wb.create_sheet('A8 Assumptions')
+ 
+ws.append(['Table A8. Assumption Checks'])
+ws.cell(row=1, column=1).font = Font(bold=True, size=11, name='Calibri')
+ws.append([])
+ 
+# Normality
+ws.append(['Shapiro-Wilk Normality Tests'])
+ws.cell(row=ws.max_row, column=1).font = Font(bold=True, size=10, name='Calibri')
+ws.append(['Variable', 'W', 'p', 'Verdict'])
+style_header_row(ws, ws.max_row, 4)
+ 
+for var in norm_vars:
+    data = df[var].dropna()
+    if len(data) >= 3:
+        w, p = stats.shapiro(data)
+        verdict = 'Violated' if p < .05 else 'OK'
+        ws.append([var, f'{w:.3f}', f'{p:.4f}', verdict])
+ 
+ws.append([])
+ 
+# VIF
+ws.append(['Variance Inflation Factors (Block 2 Model)'])
+ws.cell(row=ws.max_row, column=1).font = Font(bold=True, size=10, name='Calibri')
+ws.append(['Predictor', 'VIF', 'Verdict'])
+style_header_row(ws, ws.max_row, 3)
+ 
+predictors = ['gender_coded', 'level_coded', 'years_coded', 'matches_coded', 'smm_total']
+vif_data = df[predictors].dropna()
+if len(vif_data) > len(predictors):
+    X = sm.add_constant(vif_data)
+    for i, col in enumerate(X.columns):
+        if col != 'const':
+            vif_val = variance_inflation_factor(X.values, i)
+            verdict = 'High' if vif_val > 5 else 'OK'
+            ws.append([cov_labels.get(col, col), f'{vif_val:.2f}', verdict])
+ 
+ws.append([])
+ws.append(['Note. Shapiro-Wilk: p < .05 indicates departure from normality. '
+           'VIF < 5 = acceptable; VIF > 10 = severe multicollinearity.'])
+ws.cell(row=ws.max_row, column=1).font = NOTE_FONT
+auto_width(ws, 4)
+ 
+# =========================================================
+# Save workbook
+# =========================================================
+appendix_path = 'appendix_tables.xlsx'
+wb.save(appendix_path)
+print(f"\nAppendix tables saved to: {appendix_path}")
+print("Sheets: " + ", ".join(wb.sheetnames))
